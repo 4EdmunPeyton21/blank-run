@@ -1,0 +1,47 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  JwtIssuer:
+    Type: String
+  JwtAudience:
+    Type: String
+Resources:
+  Ledger:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: pk, AttributeType: S}]
+      KeySchema: [{AttributeName: pk, KeyType: HASH}]
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Auth:
+        DefaultAuthorizer: Shelter
+        Authorizers:
+          Shelter:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              issuer: !Ref JwtIssuer
+              audience: [!Ref JwtAudience]
+  Claim:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.12
+      Handler: handler.lambda_handler
+      CodeUri: src/
+      Timeout: 15
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Ledger
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Ledger.Arn
+      Events:
+        ClaimOffer:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /offers/{offerId}/claim
+            Method: POST
