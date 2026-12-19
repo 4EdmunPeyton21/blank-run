@@ -67,7 +67,7 @@ def checks(route, points, bundles, vols):
          route["onboard"] == stop_total + route["surplus"] and (driver is None or driver["picked"] == route["onboard"]),
          f"{route['onboard']} on board = {stop_total} + {route['surplus']}"),
         ("Everything donated is on a shelf or in a volunteer's vehicle", donated == shelf + carried,
-         f"{donated} = {shelf} + {carried}"),
+         f"{donated} donated = {shelf} on shelves + {carried} in vehicles"),
     ]
     return [{"label": label, "ok": ok, "detail": detail} for label, ok, detail in rules]
 
