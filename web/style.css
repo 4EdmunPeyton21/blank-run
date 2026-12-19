@@ -37,3 +37,9 @@ select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .brand{white-space:nowrap}
 @media(max-width:480px){.bar{min-height:56px;gap:8px}.brand{font-size:19px}.local{font-size:11px;padding:4px 9px;text-align:center}.heading{align-items:flex-start}.tools>button{flex:1 1 100%}}
 @media(max-width:480px){#feedback:not(:empty){position:static}}
+.route .counts { display:grid; grid-template-columns:repeat(3,1fr); gap:8px }
+.route .stop { display:grid; grid-template-columns:25px 1fr; padding:14px 0; align-items:start }
+.route .stop + .stop { border-top:1px solid var(--line) }
+.stop small { font-weight:400; color:#526153; margin-top:3px }
+.stop button,.stop .received { grid-column:2; justify-self:start }
+.stop .received { color:#276043; font-size:14px }

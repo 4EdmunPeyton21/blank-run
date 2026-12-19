@@ -17,7 +17,7 @@ from botocore.exceptions import ClientError
 
 from src.handler import claim
 from src.board import read_board
-from src.dispatch import change_request
+from src.dispatch import change_request, confirm_delivery
 from src.pickup import claim_pickup
 from src.seed import load, seed_items
 
@@ -108,6 +108,16 @@ class Dashboard(BaseHTTPRequestHandler):
             if parts[2] != current:
                 return self.send(409, {"message": "The demo restarted."})
             result = claim_pickup(db, TABLE, parts[3], parts[4])
+            return self.send(result["statusCode"], json.loads(result["body"]))
+        if len(parts) == 5 and parts[:2] == ["api", "deliver"]:
+            run, index, quantity = parts[2:]
+            if run != current:
+                return self.send(409, {"message": "The demo restarted."})
+            try:
+                index, quantity = int(index), int(quantity)
+            except ValueError:
+                return self.send(400, {"message": "Invalid delivery stop."})
+            result = confirm_delivery(db, TABLE, run, index, quantity, "priya")
             return self.send(result["statusCode"], json.loads(result["body"]))
         self.send(404, {})
 

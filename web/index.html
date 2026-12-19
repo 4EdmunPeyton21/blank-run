@@ -8,6 +8,15 @@
 <section aria-labelledby="delTitle"><div class="sectionHead"><h2 id="delTitle">2 · Delivery to shelters</h2></div>
 <section class="banner" aria-label="Surplus offer"><div><span id="offerStatus" class="pill">Connecting</span><h2><span id="qty">Loading delivery…</span></h2><p id="offerText">Loading the volunteer’s delivery…</p></div><div class="weave" aria-hidden="true"></div></section>
 <div class="columns"><section><div class="sectionHead"><h3 class="h2like">Shelter claims</h3><button class="outline" id="race" disabled>Try both at once</button></div><article class="card"><div><h3 id="nameA">Shelter A</h3><p id="needA">Loading request…</p></div><form id="requestForm"><label for="needed">Blankets needed</label><div><input type="number" inputmode="numeric" id="needed" min="0" max="10" step="1" required disabled><button id="reduce" disabled>Update request</button></div></form></article><div id="cards"></div></section>
-<section class="route"><div class="label">Delivery itinerary</div><h2 id="routeTitle">Priya’s route</h2><div class="counts"><div><b id="onboard">–</b><small>On board</small></div><div><b id="surplus">–</b><small>Unassigned</small></div></div><ol id="stops"></ol></section></div></section>
+<section class="route">
+  <div class="label">Delivery itinerary</div>
+  <h2 id="routeTitle">Priya’s route</h2>
+  <div class="counts" aria-live="polite">
+    <div><b id="onboard">–</b><small>On board</small></div>
+    <div><b id="delivered">–</b><small>Delivered</small></div>
+    <div><b id="surplus">–</b><small>Unassigned</small></div>
+  </div>
+  <ol id="stops"></ol>
+</section></div></section>
 <section aria-labelledby="ledTitle"><div class="sectionHead"><h2 id="ledTitle">3 · What just happened</h2></div><ol id="ledger" class="ledger"><li class="empty">Nothing yet.</li></ol></section>
 <p role="status" id="feedback" aria-live="polite"></p></main></body></html>

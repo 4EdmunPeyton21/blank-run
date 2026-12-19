@@ -74,6 +74,7 @@ function ledgerLine(e) {
     case "pickup_claimed": return `${who} claimed ${describe(e.ref)}.`;
     case "request_changed": return `${who} now needs ${blankets(e.qty)}. The rest was offered to other shelters.`;
     case "surplus_claimed": return `${who} claimed ${blankets(e.qty)} of surplus.`;
+    case "delivered": return `${volName(e.who)} delivered ${blankets(e.qty)} to ${shelterName(e.ref.split("#").pop())}.`;
     default: return `${who}: ${e.kind}`;
   }
 }
@@ -102,6 +103,7 @@ function paint() {
 }
 
 function paintDelivery() {
+  const complete = snapshot?.onboard === 0;
   const closed = Boolean(snapshot?.winner);
   const waiting = !snapshot?.quantity;
   for (const shelter of shelters) {
@@ -110,7 +112,9 @@ function paintDelivery() {
     button.textContent = closed ? (shelter === snapshot.winner ? "Confirmed" : "Offer closed") : "Claim offer";
     if (snapshot) {
       el("name" + shelter).textContent = shelterName(shelter);
-      const status = waiting ? "Waiting for a surplus offer" : !closed
+      const received = snapshot.stops.find(stop => stop.shelter === shelter && stop.delivered);
+      const status = received ? `${blankets(received.quantity)} delivered`
+        : complete ? "Offer closed" : waiting ? "Waiting for a surplus offer" : !closed
         ? `New offer · ${blankets(snapshot.quantity)} available` : shelter === snapshot.winner
         ? `${blankets(snapshot.quantity)} reserved` : "Already claimed by the other shelter";
       const notice = el("status" + shelter);
@@ -122,21 +126,48 @@ function paintDelivery() {
   const driver = volName(snapshot.driver);
   el("nameA").textContent = shelterName("A");
   el("routeTitle").textContent = `${driver}’s route`;
-  el("reduce").disabled = !online || busy || !waiting;
+  el("reduce").disabled = !online || busy || !waiting || snapshot.requestDelivered;
   const input = el("needed");
   input.disabled = el("reduce").disabled;
-  if (input.dataset.run !== snapshot.id || !waiting) {
+  if (input.dataset.run !== snapshot.id || !waiting || snapshot.requestDelivered) {
     input.value = snapshot.needed;
-    input.max = snapshot.onboard;
+    input.max = snapshot.onboard + snapshot.delivered;
     input.dataset.run = snapshot.id;
   }
-  el("needA").textContent = `Requested ${blankets(snapshot.needed)}`;
+  el("needA").textContent = snapshot.requestDelivered ? `${blankets(snapshot.needed)} delivered` : `Requested ${blankets(snapshot.needed)}`;
   el("offerStatus").textContent = !online ? "Disconnected" : waiting ? "En route" : closed ? "Claimed" : "Open offer";
   el("qty").textContent = waiting ? `${blankets(snapshot.needed)} for ${shelterName("A")}` : `${snapshot.quantity} surplus blanket${snapshot.quantity === 1 ? "" : "s"}`;
   el("offerText").textContent = waiting ? `${driver} is en route with the full request on board.` : closed ? `Assigned to ${shelterName(snapshot.winner)} on ${driver}’s route.`
     : `On board with ${driver} and available for one shelter to claim.`;
-  for (const key of ["onboard", "surplus"]) el(key).textContent = snapshot[key];
-  el("stops").replaceChildren(...snapshot.stops.map(stop => node("li", {className: "stop"}, shelterName(stop.shelter), node("span", {textContent: blankets(stop.quantity)}))));
+  if (complete) {
+    el("offerStatus").textContent = online ? "Route complete" : "Disconnected";
+    el("qty").textContent = `${blankets(snapshot.delivered)} delivered`;
+    el("offerText").textContent = `${driver} has confirmed every handoff.`;
+  } else if (snapshot.stops.some(stop => stop.delivered && stop.index !== 0)) {
+    el("offerStatus").textContent = online ? "En route" : "Disconnected";
+    el("qty").textContent = `${blankets(snapshot.onboard)} remaining`;
+    el("offerText").textContent = `Next stop: ${shelterName("A")}`;
+  }
+  for (const key of ["onboard", "delivered", "surplus"]) {
+    const counter = el(key);
+    if (counter.textContent !== String(snapshot[key])) counter.textContent = snapshot[key];
+  }
+  const list = el("stops");
+  const routeKey = JSON.stringify([snapshot.id, snapshot.stops, busy, online]);
+  if (list.dataset.route === routeKey) return;
+  list.dataset.route = routeKey;
+  list.replaceChildren(...snapshot.stops.map(stop => {
+    const name = shelterName(stop.shelter);
+    const details = node("div", {}, name, node("small", {textContent: blankets(stop.quantity)}));
+    const action = stop.delivered
+      ? node("strong", {className: "received", textContent: "✓ Delivered"})
+      : node("button", {textContent: "Confirm delivery", disabled: busy || !online});
+    if (!stop.delivered) {
+      action.setAttribute("aria-label", `Confirm delivery of ${blankets(stop.quantity)} to ${name}`);
+      action.onclick = () => act("deliver", stop);
+    }
+    return node("li", {className: "stop"}, details, action);
+  }));
 }
 
 async function refresh() {
@@ -184,6 +215,8 @@ async function act(kind, arg) {
   try {
     if (kind === "reduce") {
       message = (await post(`/api/reduce-request/${run}`, {needed: el("needed").valueAsNumber})).message;
+    } else if (kind === "deliver") {
+      message = (await post(`/api/deliver/${run}/${arg.index}/${arg.quantity}`)).message;
     } else if (kind === "pickup") {
       const v = actor();
       const result = await post(`/api/pickup/${run}/${arg}/${v.id}`);

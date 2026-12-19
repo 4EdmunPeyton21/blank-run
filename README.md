@@ -4,7 +4,7 @@ Blanket Run helps winter donation volunteers reassign blankets when a shelter ch
 
 Built for the [Winter Hacks Blanket Run challenge](https://www.wemakedevs.org/aws/winter).
 
-## A delivery in three moments
+## A delivery from pickup to handoff
 
 Priya has picked up 10 blankets for Shelter A. While she is on the way, A learns it only needs three. Here is what the dispatch board shows if Shelter C claims the surplus.
 
@@ -13,8 +13,10 @@ Priya has picked up 10 blankets for Shelter A. While she is on the way, A learns
 | After pickup | 10 for A | 0 | 10 |
 | A updates its request | 3 for A | 7 | 10 |
 | C claims the offer | 3 for A, then 7 for C | 0 | 10 |
+| Priya confirms delivery at A | 3 delivered, 7 for C | 0 | 7 |
+| Priya confirms delivery at C | 10 delivered | 0 | 0 |
 
-All 10 blankets stay in Priya’s vehicle throughout the demo. A claim reserves a delivery stop. The demo ends before physical handoff.
+Select **Confirm delivery** beside each stop on Priya’s route after handing over the full quantity. Each confirmation frees vehicle space and records the handoff once, even if the request is retried. Unassigned blankets stay on board until another shelter claims them and Priya confirms delivery.
 
 ## Run the dispatch board locally
 
@@ -69,8 +71,8 @@ Every change (pickup claimed, request changed, surplus claimed) writes a ledger 
 - each collection point: donated = on the shelf + claimed
 - shelf counts match the open bundles
 - each volunteer: capacity = room left + carrying
-- the delivery van: on board = shelter stops + unassigned
-- everything donated is on a shelf or in a volunteer's vehicle
+- the delivery van: on board = pending stops + unassigned
+- donated items = items on shelves + items in vehicles + delivered items
 
 Select **Fire N claims at once** to send every volunteer's claim for every open bundle in the same moment. Some are confirmed, the rest are turned away, and the checks stay green. The checks are in [`src/board.py`](src/board.py). The stress button exists only in the local demo.
 

@@ -10,9 +10,41 @@ from uuid import uuid4
 import boto3
 
 from src.handler import lambda_handler
+from src.board import read_board
+from src.dispatch import change_request, confirm_delivery
+from src.handler import claim
+from src.seed import load, seed_items
 
 
 class ClaimRace(unittest.TestCase):
+    def test_delivery_handoffs(self):
+        db = boto3.client("dynamodb", endpoint_url="http://127.0.0.1:18000", region_name="us-east-1",
+                          aws_access_key_id="localtest", aws_secret_access_key="localtest")
+        table = "DeliveryTest" + uuid4().hex
+        db.create_table(TableName=table, BillingMode="PAY_PER_REQUEST",
+                        KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}],
+                        AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}])
+        self.addCleanup(db.delete_table, TableName=table)
+        db.get_waiter("table_exists").wait(TableName=table)
+        for needed in (3, 0, 10):
+            run = uuid4().hex
+            load(db, table, seed_items(run))
+            self.assertEqual(change_request(db, table, run, "A", needed)["statusCode"], 200)
+            if needed < 10:
+                self.assertEqual(confirm_delivery(db, table, run, 0, 10, "priya")["statusCode"], 409)
+                self.assertEqual(claim(db, table, run, run + "#B")["statusCode"], 200)
+            total = 0
+            for count, stop in enumerate(read_board(db, table)["stops"], 1):
+                args = (db, table, run, stop["index"], stop["quantity"], "priya")
+                self.assertEqual(confirm_delivery(*args)["statusCode"], 200)
+                self.assertEqual(confirm_delivery(*args)["statusCode"], 200)
+                total += stop["quantity"]
+                board = read_board(db, table)
+                self.assertEqual((board["delivered"], board["onboard"]), (total, 10 - total))
+                self.assertEqual(sum(e["kind"] == "delivered" for e in board["ledger"]), count)
+                self.assertTrue(all(c["ok"] for c in board["checks"]), board["checks"])
+            self.assertEqual(total, 10)
+
     def test_simultaneous_claims(self):
         table = "ClaimTest" + uuid4().hex
         env = dict(TABLE_NAME=table, DYNAMODB_ENDPOINT="http://127.0.0.1:18000",
