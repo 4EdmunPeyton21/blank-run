@@ -10,7 +10,7 @@ Reset first: stop and run `python demo.py`, or click "Restart demo". The page th
 | 0:20-0:50 | "Three collection points show what is on the shelf. Priya's van is already out with ten blankets for Kalindi Gali. Arjun and Meera both want the eight-blanket bundle at Northgate. They claim at the same moment." | Click "Two volunteers, same bundle" |
 | 0:50-1:15 | "One of them gets it. The other is told who got it first and which bundle still fits their vehicle. Nobody drives across town for nothing." | The feedback bar, then the claimed bundle |
 | 1:15-1:45 | "Now Kalindi Gali tells us it only needs three. The other seven become an offer, and two shelters claim it at once. One wins, and Priya's route updates." | Set need to 3, click "Try both at once", the route list |
-| 1:45-2:10 | "Open the checks: every collection point, every vehicle and the van still add up. Fire twenty-four competing claims at once. Some win, most are turned away, and the numbers still add up." | Open "Show the checks", click the fire button, read the message |
+| 1:45-2:10 | "Open the checks: every collection point, every vehicle and the van still add up. Fire every remaining claim at once. A few win, most are turned away, and the numbers still add up." | Open "Show the checks", click the fire button, read the message |
 | 2:10-2:35 | TEAM: where AWS fits (API Gateway, Lambda, DynamoDB transactions, whatever is actually deployed). Say only what is deployed. | Architecture slide |
 | 2:35-2:45 | "Blanket Run. Code is on GitHub." | Repo link |
 

@@ -1,16 +1,16 @@
 # HANDOFF: features for the AWS side
 
-Status of everything below: **implemented and run locally (DynamoDB Local), not tested or deployed by the team.**
+Status of everything below: **implemented and run locally (DynamoDB Local), not tested or deployed by the team.** The three new Lambda handlers were also called directly with fake JWT events against DynamoDB Local (200/401/403/404/409 paths seen); API Gateway, the authorizer and IAM were not involved.
 Nothing in `template.yaml`, `amplify.yml`, `.github/` or `samconfig.toml` was changed. The snippet below is a proposal only.
 
 Branch: `features/collection-points`. No new AWS services, no new tables, no new indexes. Same `pk`-only table.
 
 ## Files changed
 New: `src/common.py`, `src/pickup.py`, `src/board.py`, `src/dispatch.py`, `src/seed.py`, `HANDOFF.md`, `TEST_HANDOFF.md`, `DECISIONS.md`, `STATUS.md`, `PLAN.md`, `demo/`, `research/`.
-Changed: `src/handler.py` (shelter claim now also appends one ledger entry; 2 import lines), `demo.py` (now a thin adapter over `src/`), `web/index.html`, `web/app.js`, `web/style.css`, `README.md`.
+New also: `src/__init__.py`. Changed: `src/handler.py` (shelter claim now also appends one ledger entry; 1 import line), `demo.py` (now a thin adapter over `src/`), `web/index.html`, `web/app.js`, `web/style.css`, `README.md`.
 Untouched: `template.yaml`, `test_claim.py` (still passes against DynamoDB Local on port 18000).
 
-Every Lambda module imports its siblings by bare name (`from common import ...`). Deploy the whole `src/` folder (as `CodeUri: src/` already does).
+Every module imports its siblings by bare name (`from common import ...`). Deploy the whole `src/` folder (as `CodeUri: src/` already does). `src/__init__.py` puts `src/` on `sys.path` so `import src.pickup` etc. also works in tests and the demo.
 
 ## Feature A: collection points and pickup claims
 
@@ -107,4 +107,5 @@ It writes all 19 items in one transaction. Re-running overwrites them with the s
 ### Known limits
 - The board reads a fixed key set (3 points, 7 bundles) plus the ones listed in `META#current`. Adding a point or bundle means adding the item and re-seeding `META`; there is no scan or listing.
 - Ledger entries live in the `history` list of the item they describe (bundle or run), so there is no hot ledger item. A list item is capped at 400 KB; fine for a demo, not for a year of traffic. Timestamps come from the Lambda clock, so order across items is approximate.
+- `GET /board` returns every volunteer's id, which is their JWT `sub` once seeded with `--vol`. Any signed-in user can read it.
 - `409` on a request change does not tell "not your shelter" from "already changed".

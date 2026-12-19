@@ -8,6 +8,6 @@ Record at 1280x720 browser width; one take per beat is fine. A phone-width shot 
 4. Scroll to delivery. Type 3, click "Update request". Caption: "A shelter's need drops mid-route: 7 blankets become an offer".
 5. Click "Try both at once". Caption: "Two shelters claim at once. One wins." Show the itinerary list.
 6. Scroll to "What just happened". Caption: "Every step is in the ledger".
-7. Scroll up, open "Show the checks", then click "Fire 24 claims at once" (after Restart demo). Caption: "24 simultaneous claims. Nothing double-booked." Keep the checks open and green.
+7. Scroll up, open "Show the checks", then click the "Fire … claims at once" button (the number on the button is how many will be sent). Caption: "Every claim at the same moment. Nothing double-booked." Keep the checks open and green.
 8. AWS slide (team).
 9. Repo link slide.

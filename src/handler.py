@@ -1,14 +1,12 @@
 import json
 import os
 import random
-import sys
 import time
 
 import boto3
 from botocore.exceptions import ClientError
 
-sys.path.insert(0, os.path.dirname(__file__))  # lets `src.handler` and Lambda both find sibling modules
-from common import event  # noqa: E402
+from common import event
 
 
 def reply(status, message):

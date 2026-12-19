@@ -38,7 +38,7 @@ function paintPoints() {
       const taken = Boolean(b.winner), tooBig = me && b.quantity > me.room;
       const button = node("button", {id: "claim-" + b.id, className: "outline", disabled: !online || busy || taken || !me || tooBig,
         textContent: taken ? "Claimed" : `Claim as ${me?.name ?? "…"}`});
-      button.setAttribute("aria-label", `${taken ? "Claimed" : "Claim"} ${items(b.quantity, b.kind)} at ${point.name}`);
+      button.setAttribute("aria-label", `${button.textContent}: ${items(b.quantity, b.kind)} at ${point.name}`);
       button.onclick = () => act("pickup", b.id);
       const note = taken ? `Claimed by ${volName(b.winner)}` : tooBig ? `Too big for ${me.name}’s free space` : "Open";
       return node("li", {className: "bundle" + (taken ? " taken" : "")}, node("span", {}, node("b", {textContent: items(b.quantity, b.kind)}), node("small", {textContent: note})), button);
