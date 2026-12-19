@@ -39,8 +39,8 @@ Open the [local dispatch board](http://127.0.0.1:8765). To use a different port,
 
 ## Try the simultaneous claim
 
-1. On **Shelter A**, enter `3` under **Blankets needed** and select **Update request**. Its route stop changes to three blankets.
-2. Look at **Shelter B** and **Shelter C**. Each gets an in-app notice for the same seven-blanket bundle. In the demo, both shelters are eligible and each can accept up to 10. Open boards check for updates about once a second.
+1. In **2 · Delivery to shelters**, on the first shelter card (Kalindi Gali Night Shelter, "Shelter A"), enter `3` under **Blankets needed** and select **Update request**. Its route stop changes to three blankets.
+2. Look at the other two shelter cards. Each gets an in-app notice for the same seven-blanket bundle. In the demo, both shelters are eligible and each can accept up to 10. Open boards check for updates every two seconds.
 3. Select **Try both at once**. The browser sends two competing requests. One shelter sees **Confirmed**, the other sees **Already claimed**, and Priya’s route gains one stop. You can also use either shelter’s **Claim offer** button individually.
 4. Select **Restart demo** to restore the initial delivery for all open tabs. Try entering `0` to offer all 10 blankets and remove A’s stop, or `10` to keep the full delivery assigned to A.
 
@@ -55,6 +55,38 @@ The board, the offer, and the volunteer’s itinerary share a DynamoDB table. Wh
 | Delivery run | Enough unassigned blankets remain on board | Reserve the quantity and append the shelter’s stop |
 
 DynamoDB commits all three changes together. Even when two browsers see an open offer, only one transaction can record the winner. If the winning shelter retries after losing its connection, it receives the original confirmation without adding a second stop. See the [claim implementation](src/handler.py).
+
+## Collection points and pickup claims
+
+Blanket Run also covers the first half of the journey. Three collection points (invented names) hold bundles of blankets and jackets. Volunteers claim a bundle to pick up; each has a vehicle with limited room. Pick a volunteer in **Acting as volunteer** and select **Claim**, or select **Two volunteers, same bundle** to send two claims at the same moment. One volunteer is confirmed. The other is told who got it first and which open bundle still fits their vehicle.
+
+How it stays consistent: a pickup claim is one DynamoDB transaction with three conditional updates: the bundle has no winner yet, the collection point still has the stock, and the volunteer's vehicle has room. If any condition fails, nothing changes. A repeat claim by the winner returns the first confirmation. The code is in [`src/pickup.py`](src/pickup.py).
+
+## Is every item accounted for?
+
+Every change (pickup claimed, request changed, surplus claimed) writes a ledger entry in the same transaction, on the item it changes. The bar at the top of the board checks, from one consistent read of the table, that:
+
+- each collection point: donated = on the shelf + claimed
+- shelf counts match the open bundles
+- each volunteer: capacity = room left + carrying
+- the delivery van: on board = shelter stops + unassigned
+- everything donated is on a shelf or in a volunteer's vehicle
+
+Select **Fire N claims at once** to send every volunteer's claim for every open bundle in the same moment. Some are confirmed, the rest are turned away, and the checks stay green. The checks are in [`src/board.py`](src/board.py). The stress button exists only in the local demo.
+
+Status of these features: implemented and run locally, not yet tested or deployed by the team. Their API routes, data model and proposed infrastructure are in [HANDOFF.md](HANDOFF.md); test scenarios are in [TEST_HANDOFF.md](TEST_HANDOFF.md).
+
+## Limitations
+
+- All data is invented and illustrative. Nothing here is based on a real shelter, collection point or volunteer.
+- One run and one delivery van are modelled. Priya's van is already full and en route; the other volunteers can claim pickups but do not get delivery routes of their own.
+- Only the first shelter can lower its request, once per run.
+- The ledger is a list on each item, ordered by the Lambda clock, so order across items is approximate. It is sized for a demo.
+- The board reads a fixed set of collection points and bundles. Adding more means adding items and re-seeding.
+- The web app currently talks to the local demo server. Wiring it to the deployed API (base URL and sign-in) is not done.
+- No AI features. Built with AI coding assistance (Claude Code); the team lists its AI tools in the writeup.
+
+<!-- TEAMMATES: AWS section (architecture, deployment, live demo link, services used) -->
 
 ## Run the integration test
 
