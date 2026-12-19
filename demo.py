@@ -8,81 +8,49 @@ import socket
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from uuid import uuid4
 
 import boto3
-from boto3.dynamodb.types import TypeDeserializer
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from src.handler import claim
+from src.board import read_board
+from src.dispatch import change_request
+from src.pickup import claim_pickup
+from src.seed import load, seed_items
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 TABLE = "DispatchDemo"
-LOAD = 10
 lock = threading.Lock()
 
 
 def seed():
     global current
     with lock:
-        run = uuid4().hex
-        items = [
-            {"pk": "RUN#" + run, "onboard": LOAD, "surplus": 0,
-             "stops": [{"shelter": "A", "quantity": LOAD}]},
-            *[{"pk": f"DEMAND#{run}#{s}", "unmet": LOAD} for s in "BC"],
-        ]
-        with ledger.batch_writer() as batch:
-            for item in items:
-                batch.put_item(Item=item)
-        current = run
+        items = seed_items()
+        load(db, TABLE, items)
+        current = items[0]["run"]
 
 
-def reduce_request(run, needed):
-    if type(needed) is not int or not 0 <= needed <= LOAD:
-        return 400, f"Enter a whole number from 0 to {LOAD}."
-    route_key = "RUN#" + run
-    surplus = LOAD - needed
-    updates = [
-            {"Update": {"TableName": TABLE, "Key": {"pk": {"S": route_key}},
-                        "UpdateExpression": "SET stops[0].quantity = :needed, surplus = :left",
-                        "ConditionExpression": "stops[0].quantity = :load AND surplus = :zero",
-                        "ExpressionAttributeValues": {":needed": {"N": str(needed)}, ":left": {"N": str(surplus)},
-                                                      ":load": {"N": str(LOAD)}, ":zero": {"N": "0"}}}}
-    ]
-    if surplus:
-        updates.append(
-            {"Put": {"TableName": TABLE, "ConditionExpression": "attribute_not_exists(pk)",
-                     "Item": {"pk": {"S": "OFFER#" + run}, "run": {"S": route_key},
-                              "quantity": {"N": str(surplus)}, "eligible": {"SS": [run + "#B", run + "#C"]}}}}
-        )
-    try:
-        db.transact_write_items(TransactItems=updates)
-    except ClientError as exc:
-        if exc.response["Error"]["Code"] != "TransactionCanceledException":
-            raise
-        return 409, "Request changed. Check the current delivery."
-    if not surplus:
-        return 200, f"All {LOAD} blankets are assigned to Shelter A."
-    return 200, f"Shelter A requested {needed}. A {surplus}-blanket offer is open for B and C."
+def stress():
+    """Every volunteer except the one already en route claims every open bundle at the same moment."""
+    board = read_board(db, TABLE)
+    tasks = [(b["id"], v["id"]) for p in board["points"] for b in p["bundles"] if not b["winner"]
+             for v in board["volunteers"] if v["id"] != board["driver"]]
+    barrier = threading.Barrier(len(tasks)) if tasks else None
 
+    def fire(task):
+        barrier.wait(timeout=10)
+        return json.loads(claim_pickup(db, TABLE, *task)["body"])["message"]
 
-def state():
-    with lock:
-        run = current
-    keys = ["OFFER#" + run, "RUN#" + run]
-    rows = db.transact_get_items(TransactItems=[
-        {"Get": {"TableName": TABLE, "Key": {"pk": {"S": key}}}} for key in keys
-    ])["Responses"]
-    decoder = TypeDeserializer()
-    offer, route = [decoder.deserialize({"M": row.get("Item", {})}) for row in rows]
-    return {"id": run, "winner": offer.get("winner", "").split("#")[-1],
-            "quantity": int(offer.get("quantity", 0)), "onboard": int(route["onboard"]),
-            "needed": int(route["stops"][0]["quantity"]), "surplus": int(route["surplus"]), "stops": [
-                {"shelter": stop["shelter"].split("#")[-1], "quantity": int(stop["quantity"])}
-                for stop in route["stops"] if stop["quantity"]]}
+    with ThreadPoolExecutor(max_workers=max(len(tasks), 1)) as pool:
+        outcomes = list(pool.map(fire, tasks))
+    return {"fired": len(tasks), "confirmed": outcomes.count("Confirmed"),
+            "declined": sum(o in ("Already claimed", "No room", "Stock changed") for o in outcomes),
+            "retry": outcomes.count("Please retry")}
 
 
 class Dashboard(BaseHTTPRequestHandler):
@@ -102,7 +70,7 @@ class Dashboard(BaseHTTPRequestHandler):
             name, mime = files[self.path]
             return self.send(200, (WEB / name).read_bytes(), mime)
         if self.path == "/api/state":
-            return self.send(200, state())
+            return self.send(200, read_board(db, TABLE))
         self.send(404, {})
 
     def do_POST(self):
@@ -112,7 +80,11 @@ class Dashboard(BaseHTTPRequestHandler):
         parts = self.path.strip("/").split("/")
         if self.path == "/api/reset":
             seed()
-            return self.send(200, state())
+            return self.send(200, read_board(db, TABLE))
+        if len(parts) == 3 and parts[:2] == ["api", "stress"]:
+            if parts[2] != current:
+                return self.send(409, {"message": "The demo restarted."})
+            return self.send(200, stress())
         if len(parts) == 3 and parts[:2] == ["api", "reduce-request"]:
             if parts[2] != current:
                 return self.send(409, {"message": "The demo restarted."})
@@ -124,13 +96,18 @@ class Dashboard(BaseHTTPRequestHandler):
                 needed = data.get("needed") if isinstance(data, dict) else None
             except (ValueError, UnicodeError):
                 return self.send(400, {"message": "Enter the requested number of blankets."})
-            status, message = reduce_request(parts[2], needed)
-            return self.send(status, {"message": message})
+            result = change_request(db, TABLE, parts[2], "A", needed)
+            return self.send(result["statusCode"], json.loads(result["body"]))
         if len(parts) == 4 and parts[:2] == ["api", "claim"] and parts[3] in ("B", "C"):
             run, shelter = parts[2:]
             if run != current:
                 return self.send(409, {"message": "The demo restarted."})
             result = claim(db, TABLE, run, run + "#" + shelter)
+            return self.send(result["statusCode"], json.loads(result["body"]))
+        if len(parts) == 5 and parts[:2] == ["api", "pickup"]:
+            if parts[2] != current:
+                return self.send(409, {"message": "The demo restarted."})
+            result = claim_pickup(db, TABLE, parts[3], parts[4])
             return self.send(result["statusCode"], json.loads(result["body"]))
         self.send(404, {})
 
@@ -165,10 +142,10 @@ if __name__ == "__main__":
                         break
                 except OSError:
                     time.sleep(.1)
-            ledger = session.resource("dynamodb", **opts).create_table(
+            session.resource("dynamodb", **opts).create_table(
                 TableName=TABLE, BillingMode="PAY_PER_REQUEST", KeySchema=[{"AttributeName":"pk","KeyType":"HASH"}],
                 AttributeDefinitions=[{"AttributeName":"pk","AttributeType":"S"}])
-            ledger.wait_until_exists()
+            db.get_waiter("table_exists").wait(TableName=TABLE)
             seed()
             print(f"Blanket Run: http://127.0.0.1:{args.port}", flush=True)
             server.serve_forever()
