@@ -13,7 +13,7 @@ def read_board(db, table):
     if not meta:
         return None
     run = meta["run"]["S"]
-    wanted = keys() + ["RUN#" + run, "OFFER#" + run] + ["DEMAND#" + e["S"] for e in meta["eligible"]["L"]]
+    wanted = keys() + ["RUN#" + run, "OFFER#" + run] + ["DEMAND#" + e["S"] for e in meta["eligible"]["L"]] + ["VOL#" + e["S"] for e in meta["volunteers"]["L"]]
     rows = db.transact_get_items(TransactItems=[{"Get": {"TableName": table, "Key": {"pk": S(k)}}}
                                                 for k in wanted])["Responses"]
     return build(run, {k: plain(r["Item"]) for k, r in zip(wanted, rows) if r.get("Item")})
