@@ -85,10 +85,25 @@ Status of these features: implemented and run locally, not yet tested or deploye
 - Only the first shelter can lower its request, once per run.
 - The ledger is a list on each item, ordered by the Lambda clock, so order across items is approximate. It is sized for a demo.
 - The board reads a fixed set of collection points and bundles. Adding more means adding items and re-seeding.
-- The web app currently talks to the local demo server. Wiring it to the deployed API (base URL and sign-in) is not done.
+- The hosted board uses fictional demo roles. Each browser session gets its own sample inventory and route.
 - No AI features. Built with AI coding assistance (Claude Code); the team lists its AI tools in the writeup.
 
-<!-- TEAMMATES: AWS section (architecture, deployment, live demo link, services used) -->
+## Deploy the full demo on AWS
+
+The [demo stack](template-demo.yaml) serves the dispatch board and its API from one public HTTPS URL. API Gateway forwards requests to Lambda, and DynamoDB stores each browser session's inventory and route separately. Sessions expire after 24 hours, and DynamoDB TTL removes expired records.
+
+From the repository root in AWS CloudShell, stage the runtime files and deploy to Mumbai:
+
+```bash
+package=.aws-sam/demo-package
+mkdir -p "$package/src" "$package/web"
+cp cloud_demo.py demo.py "$package/"
+cp src/*.py "$package/src/"
+cp web/index.html web/app.js web/style.css "$package/web/"
+bash deploy-demo.sh ap-south-1
+```
+
+The [deployment script](deploy-demo.sh) uploads the Lambda package to a private S3 bucket, updates the `blanket-run-demo` stack, and prints the public URL. It uses the signed-in CloudShell identity to create or update the required CloudFormation, S3, Lambda, API Gateway, DynamoDB, and IAM resources.
 
 ## Run the integration test
 
@@ -101,14 +116,14 @@ java '-Djava.library.path=.local/dynamodb/DynamoDBLocal_lib' -jar .local/dynamod
 From the project directory in a second terminal, run:
 
 ```powershell
-python -m unittest -v test_claim
+python -m unittest discover -v
 ```
 
-Expect one HTTP `200`, one `409`, and an `OK` test result. The test checks the winning shelter’s retry, both demand records, the onboard total, and the final itinerary. Either shelter can win. See the [integration test and sample records](test_claim.py).
+The [claim and delivery tests](test_claim.py) check the simultaneous claim, confirmation retries, and inventory totals. The [cloud demo test](test_cloud_demo.py) checks session isolation, a reset, and both handoffs through API Gateway-style requests against DynamoDB Local.
 
-## AWS claim API
+## Standalone AWS claim API
 
-The [SAM template](template.yaml) defines an API Gateway HTTP API, a Python Lambda function, and a DynamoDB table. The cloud resource defined here is the **claim endpoint**. The [local demo server](demo.py) hosts the [dispatch board](web/index.html), supplies demo identities, creates offers, and serves the shared state used for in-app notifications.
+The [standalone SAM template](template.yaml) defines a JWT-protected claim endpoint with API Gateway, Lambda, and DynamoDB. Use the full demo stack above to host the dispatch board.
 
 ```http
 POST /offers/{offerId}/claim

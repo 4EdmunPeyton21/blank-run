@@ -35,16 +35,16 @@ def seed():
         current = items[0]["run"]
 
 
-def stress():
+def stress(database, table):
     """Every volunteer except the one already en route claims every open bundle at the same moment."""
-    board = read_board(db, TABLE)
+    board = read_board(database, table)
     tasks = [(b["id"], v["id"]) for p in board["points"] for b in p["bundles"] if not b["winner"]
              for v in board["volunteers"] if v["id"] != board["driver"]]
     barrier = threading.Barrier(len(tasks)) if tasks else None
 
     def fire(task):
         barrier.wait(timeout=10)
-        return json.loads(claim_pickup(db, TABLE, *task)["body"])["message"]
+        return json.loads(claim_pickup(database, table, *task)["body"])["message"]
 
     with ThreadPoolExecutor(max_workers=max(len(tasks), 1)) as pool:
         outcomes = list(pool.map(fire, tasks))
@@ -84,7 +84,7 @@ class Dashboard(BaseHTTPRequestHandler):
         if len(parts) == 3 and parts[:2] == ["api", "stress"]:
             if parts[2] != current:
                 return self.send(409, {"message": "The demo restarted."})
-            return self.send(200, stress())
+            return self.send(200, stress(db, TABLE))
         if len(parts) == 3 and parts[:2] == ["api", "reduce-request"]:
             if parts[2] != current:
                 return self.send(409, {"message": "The demo restarted."})
